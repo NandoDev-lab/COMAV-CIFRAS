@@ -11,6 +11,7 @@ data class EscalaMusicoData(
     val baterista: String = "",
     val baixista: String = ""
 ) {
+    @get:com.google.firebase.firestore.Exclude
     val vocais: String
         get() = listOf(vocal1, vocal2, vocal3).filter { it.isNotBlank() && it != "Selecione..." }.joinToString(", ")
 }
