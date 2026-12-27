@@ -168,6 +168,60 @@ class MainViewModel(
     val versaoBancoLocal: StateFlow<Long> = userPreferencesRepository.versaoBancoLocal
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1L)
 
+    private val _versaoAppRemota = MutableStateFlow<com.nandohypesoft.comav.model.VersaoApp?>(null)
+    val versaoAppRemota: StateFlow<com.nandohypesoft.comav.model.VersaoApp?> = _versaoAppRemota.asStateFlow()
+
+    private var alertaAtualizacaoDispensadoNestaSessao = false
+
+    fun verificarAtualizacaoAppRemoto(context: Context) {
+        if (alertaAtualizacaoDispensadoNestaSessao) return
+
+        viewModelScope.launch {
+            try {
+                val versionCodeAtual = com.nandohypesoft.comav.util.UpdateManager.obterVersionCodeInstalado(context)
+                val novaVersao = com.nandohypesoft.comav.util.UpdateManager.verificarNovaVersaoRemota(versionCodeAtual)
+                _versaoAppRemota.value = novaVersao
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun dispensarAlertaAtualizacaoApp() {
+        alertaAtualizacaoDispensadoNestaSessao = true
+        _versaoAppRemota.value = null
+    }
+
+    fun baixarEInstalarAtualizacaoApp(
+        context: Context,
+        urlApk: String,
+        onProgresso: (porcentagem: Int) -> Unit,
+        onError: (Exception) -> Unit
+    ) {
+        viewModelScope.launch {
+            com.nandohypesoft.comav.util.UpdateManager.baixarEInstalarApk(
+                context = context,
+                urlApk = urlApk,
+                onProgresso = onProgresso,
+                onSucesso = {
+                    _versaoAppRemota.value = null
+                },
+                onError = onError
+            )
+        }
+    }
+
+    fun publicarNovaVersaoApp(versao: com.nandohypesoft.comav.model.VersaoApp, onConcluido: () -> Unit) {
+        viewModelScope.launch {
+            try {
+                _mensagemAlerta.value = "Publicando nova versão do APK no Firebase..."
+                com.nandohypesoft.comav.util.UpdateManager.publicarNovaVersaoApp(versao)
+                _mensagemAlerta.value = "✅ Nova versão (${versao.versionName}) publicada com sucesso para toda a equipe!"
+                onConcluido()
+            } catch (e: Exception) {
+                _mensagemAlerta.value = "Erro ao publicar versão: ${e.localizedMessage}"
+            }
+        }
+    }
+
     val tipoFuncaoEquipe: StateFlow<TipoFuncaoEquipe> = userPreferencesRepository.tipoFuncaoEquipe
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TipoFuncaoEquipe.NAO_DEFINIDO)
 
@@ -370,6 +424,18 @@ class MainViewModel(
         }
     }
 
+    fun excluirEnsaio(ensaio: Ensaio) {
+        viewModelScope.launch {
+            try {
+                ensaioRepository.excluirEnsaio(ensaio.id)
+                carregarEnsaios()
+                _mensagemAlerta.value = "Ensaio excluído do banco de dados com sucesso!"
+            } catch (e: Exception) {
+                _mensagemAlerta.value = "Erro ao excluir ensaio: ${e.localizedMessage}"
+            }
+        }
+    }
+
     fun carregarEscalasMusicosData() {
         viewModelScope.launch {
             try {
@@ -508,8 +574,16 @@ class MainViewModel(
     }
 
     fun abrirCriacao() {
+        val tipoConteudoFinal = if (_modoBusca.value == ModoDeBusca.CIFRA) TipoDeConteudo.CIFRA else TipoDeConteudo.LETRA
         _musicaAberta.value = null
-        _rascunho.value = criarRascunho()
+        _rascunho.value = MusicaNova(
+            titulo = "",
+            conteudo = "",
+            conteudoOriginal = "",
+            tipoDeConteudo = tipoConteudoFinal,
+            tipoDeOrigem = TipoDeOrigem.MANUAL,
+            nomeDoArquivoDeOrigem = null
+        )
         _editorVisivel.value = true
     }
 
