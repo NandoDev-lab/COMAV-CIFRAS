@@ -633,6 +633,10 @@ class MainViewModel(
         _rascunho.value = novoRascunho
     }
 
+    fun atualizarConteudoRascunho(conteudo: String) {
+        _rascunho.value = _rascunho.value.copy(conteudo = conteudo)
+    }
+
     fun salvarRascunho(onSucesso: () -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
             try {

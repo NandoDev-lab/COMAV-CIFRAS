@@ -135,7 +135,7 @@ fun HomeScreen(viewModel: MainViewModel) {
         }
     }
 
-    if (mostrarDialogPerfil || (tipoFuncaoEquipe == TipoFuncaoEquipe.NAO_DEFINIDO && nomeUsuario.isBlank())) {
+    if (mostrarDialogPerfil || (!perfilJaDefinido && tipoFuncaoEquipe == TipoFuncaoEquipe.NAO_DEFINIDO && nomeUsuario.isBlank())) {
         DialogPerfilUsuario(
             funcaoAtual = tipoFuncaoEquipe,
             nomeAtual = nomeUsuario,

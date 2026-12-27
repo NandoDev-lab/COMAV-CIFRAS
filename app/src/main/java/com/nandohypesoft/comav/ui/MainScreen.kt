@@ -46,6 +46,11 @@ import androidx.compose.material.icons.filled.QrCode
 import android.app.Activity
 import android.view.WindowManager
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Nightlight
@@ -79,6 +84,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -485,7 +491,6 @@ fun MainScreen(viewModel: MainViewModel) {
         var autoScrollAtivo by remember { mutableStateOf(false) }
         var autoScrollVelocidade by remember { mutableFloatStateOf(30f) }
         var modoPalcoAtivo by remember { mutableStateOf(false) }
-        var usoDuplaColunaTablet by remember { mutableStateOf(false) }
 
         val currentContext = LocalContext.current
         DisposableEffect(modoPalcoAtivo) {
@@ -659,6 +664,9 @@ fun MainScreen(viewModel: MainViewModel) {
                             Spacer(modifier = Modifier.height(8.dp))
 
                             val ehCifra = musicaAberta!!.tipoDeConteudo == TipoDeConteudo.CIFRA
+                            val linhasEstruturadasFullscreen = remember(conteudoProcessado) {
+                                CifraParser.parseCifra(conteudoProcessado)
+                            }
 
                             Box(
                                 modifier = Modifier
@@ -667,42 +675,14 @@ fun MainScreen(viewModel: MainViewModel) {
                                     .verticalScroll(fullscreenScrollState),
                                 contentAlignment = Alignment.TopStart
                             ) {
-                                if (ehTablet && usoDuplaColunaTablet && ehCifra) {
-                                    val linhas = conteudoProcessado.split("\n")
-                                    val metade = (linhas.size + 1) / 2
-                                    val col1 = linhas.take(metade).joinToString("\n")
-                                    val col2 = linhas.drop(metade).joinToString("\n")
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                                    ) {
-                                        Text(
-                                            text = col1,
-                                            fontSize = (16 * autoFitScale).sp,
-                                            lineHeight = (24 * autoFitScale).sp,
-                                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                                            color = if (modoPalcoAtivo) androidx.compose.ui.graphics.Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onBackground,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        Text(
-                                            text = col2,
-                                            fontSize = (16 * autoFitScale).sp,
-                                            lineHeight = (24 * autoFitScale).sp,
-                                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                                            color = if (modoPalcoAtivo) androidx.compose.ui.graphics.Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onBackground,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                } else {
-                                    Text(
-                                        text = conteudoProcessado,
-                                        fontSize = (18 * autoFitScale).sp,
-                                        lineHeight = (26 * autoFitScale).sp,
-                                        fontFamily = if (ehCifra) androidx.compose.ui.text.font.FontFamily.Monospace else androidx.compose.ui.text.font.FontFamily.Default,
-                                        color = if (modoPalcoAtivo) androidx.compose.ui.graphics.Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onBackground
-                                    )
-                                }
+                                ColunaCifraEstruturada(
+                                    linhas = linhasEstruturadasFullscreen,
+                                    fontSizeSp = 18 * autoFitScale,
+                                    modoPalco = modoPalcoAtivo,
+                                    ehCifra = ehCifra,
+                                    onAcordeClick = { acordeParaDiagrama = it },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
                             }
                         }
                     }
@@ -1336,7 +1316,7 @@ fun MainScreen(viewModel: MainViewModel) {
                                             ) {
                                                 if (bloco.acordes.isNotEmpty()) {
                                                     LinhaCifraInteractive(
-                                                        linha = reconstruirLinhaAcordes(bloco),
+                                                        linha = bloco,
                                                         fontSizeSp = 18 * escalaFonte,
                                                         isBold = true,
                                                         modoPalco = modoPalcoAtivo,
@@ -1373,7 +1353,7 @@ fun MainScreen(viewModel: MainViewModel) {
                                         )
                                     } else if (linha.letra.isBlank() && linha.acordes.isNotEmpty()) {
                                         LinhaCifraInteractive(
-                                            linha = reconstruirLinhaAcordes(linha),
+                                            linha = linha,
                                             fontSizeSp = 18 * escalaFonte,
                                             isBold = false,
                                             modoPalco = modoPalcoAtivo,
@@ -1385,7 +1365,7 @@ fun MainScreen(viewModel: MainViewModel) {
                                             verticalArrangement = Arrangement.spacedBy(2.dp)
                                         ) {
                                             LinhaCifraInteractive(
-                                                linha = reconstruirLinhaAcordes(linha),
+                                                linha = linha,
                                                 fontSizeSp = 18 * escalaFonte,
                                                 isBold = false,
                                                 modoPalco = modoPalcoAtivo,
@@ -1502,18 +1482,32 @@ fun MainScreen(viewModel: MainViewModel) {
 
                     // Tipo de Conteúdo fixo e simplificado
                     val ehCifra = rascunho.tipoDeConteudo == TipoDeConteudo.CIFRA
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier.fillMaxWidth()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = if (ehCifra) "🎸 Salvando na Lista de CIFRAS" else "🎤 Salvando na Lista de LETRAS",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = if (ehCifra) "🎸 Salvando na Lista de CIFRAS" else "🎤 Salvando na Lista de LETRAS",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                            )
+                        }
+
+                        Button(
+                            onClick = { viewModel.atualizarConteudoRascunho("") },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.padding(start = 8.dp)
+                        ) {
+                            Text("🗑 Limpar", fontSize = 12.sp)
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -1522,6 +1516,11 @@ fun MainScreen(viewModel: MainViewModel) {
                         value = rascunho.conteudo,
                         onValueChange = { viewModel.atualizarRascunho(rascunho.copy(conteudo = normalizarQuebrasDeLinha(it))) },
                         placeholder = { Text("Digite ou revise a letra/cifra") },
+                        textStyle = LocalTextStyle.current.copy(
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            fontSize = 15.sp,
+                            lineHeight = 22.sp
+                        ),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -1656,20 +1655,31 @@ fun MainScreen(viewModel: MainViewModel) {
                         }
                     }
 
+                    var acordeLocal by remember { mutableStateOf<String?>(null) }
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState()),
-                        contentAlignment = Alignment.Center
+                        contentAlignment = Alignment.TopStart
                     ) {
-                        Text(
-                            text = musicaAberta!!.conteudo,
-                            fontSize = (26 * escalaFonte).sp,
-                            lineHeight = (38 * escalaFonte).sp,
-                            color = androidx.compose.ui.graphics.Color.White,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        val linhasProjetor = remember(musicaAberta!!.conteudo) {
+                            CifraParser.parseCifra(musicaAberta!!.conteudo)
+                        }
+                        ColunaCifraEstruturada(
+                            linhas = linhasProjetor,
+                            fontSizeSp = 22 * escalaFonte,
+                            modoPalco = true,
+                            ehCifra = musicaAberta!!.tipoDeConteudo == TipoDeConteudo.CIFRA,
+                            onAcordeClick = { acordeLocal = it },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    if (acordeLocal != null) {
+                        ChordDiagramDialog(
+                            nomeAcorde = acordeLocal!!,
+                            onDismissRequest = { acordeLocal = null }
                         )
                     }
 
@@ -2144,6 +2154,148 @@ fun ModoBuscaBotao(
 }
 
 @Composable
+fun ColunaCifraEstruturada(
+    linhas: List<LinhaEstruturada>,
+    fontSizeSp: Float,
+    modoPalco: Boolean,
+    ehCifra: Boolean,
+    onAcordeClick: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        linhas.forEach { linha ->
+            if (linha.isHeader) {
+                Text(
+                    text = if (linha.letra.isEmpty()) " " else linha.letra,
+                    fontSize = fontSizeSp.sp,
+                    lineHeight = (fontSizeSp * 1.4f).sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = if (ehCifra) androidx.compose.ui.text.font.FontFamily.Monospace else androidx.compose.ui.text.font.FontFamily.Default,
+                    color = if (modoPalco) androidx.compose.ui.graphics.Color(0xFFFFD54F) else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(vertical = 4.dp)
+                )
+            } else if (linha.letra.isBlank() && linha.acordes.isNotEmpty()) {
+                LinhaCifraInteractive(
+                    linha = linha,
+                    fontSizeSp = fontSizeSp,
+                    isBold = false,
+                    modoPalco = modoPalco,
+                    onAcordeClick = onAcordeClick
+                )
+            } else if (ehCifra && linha.acordes.isNotEmpty()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    LinhaCifraInteractive(
+                        linha = linha,
+                        fontSizeSp = fontSizeSp,
+                        isBold = false,
+                        modoPalco = modoPalco,
+                        onAcordeClick = onAcordeClick
+                    )
+                    SelectionContainer {
+                        Text(
+                            text = if (linha.letra.isEmpty()) " " else linha.letra,
+                            fontSize = fontSizeSp.sp,
+                            lineHeight = (fontSizeSp * 1.4f).sp,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            color = if (modoPalco) androidx.compose.ui.graphics.Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                }
+            } else {
+                SelectionContainer {
+                    Text(
+                        text = if (linha.letra.isEmpty()) " " else linha.letra,
+                        fontSize = fontSizeSp.sp,
+                        lineHeight = (fontSizeSp * 1.4f).sp,
+                        fontFamily = if (ehCifra) androidx.compose.ui.text.font.FontFamily.Monospace else androidx.compose.ui.text.font.FontFamily.Default,
+                        color = if (modoPalco) androidx.compose.ui.graphics.Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.padding(vertical = 1.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LinhaCifraInteractive(
+    linha: LinhaEstruturada,
+    fontSizeSp: Float,
+    isBold: Boolean,
+    modoPalco: Boolean,
+    onAcordeClick: (String) -> Unit
+) {
+    if (linha.acordes.isEmpty()) return
+
+    val textColor = if (modoPalco) {
+        androidx.compose.ui.graphics.Color(0xFFFFD54F)
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
+
+    val (annotatedString, hasChords) = remember(linha, textColor, isBold) {
+        val builder = AnnotatedString.Builder()
+        val sorted = linha.acordes.sortedBy { it.charIndex }
+        var currentPos = 0
+
+        for (acorde in sorted) {
+            if (acorde.charIndex > currentPos) {
+                builder.append(" ".repeat(acorde.charIndex - currentPos))
+                currentPos = acorde.charIndex
+            }
+            builder.pushStringAnnotation(tag = "CHORD", annotation = acorde.nome)
+            builder.pushStyle(
+                SpanStyle(
+                    fontWeight = FontWeight.Bold,
+                    color = textColor
+                )
+            )
+            builder.append(acorde.nome)
+            builder.pop()
+            builder.pop()
+            currentPos += acorde.nome.length
+        }
+        Pair(builder.toAnnotatedString(), true)
+    }
+
+    if (!hasChords || annotatedString.isEmpty()) return
+
+    var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+
+    SelectionContainer {
+        Text(
+            text = annotatedString,
+            fontSize = fontSizeSp.sp,
+            lineHeight = (fontSizeSp * 1.3f).sp,
+            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+            onTextLayout = { layoutResult = it },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 1.dp)
+                .pointerInput(annotatedString) {
+                    detectTapGestures { tapOffset ->
+                        layoutResult?.let { layout ->
+                            val offset = layout.getOffsetForPosition(tapOffset)
+                            annotatedString
+                                .getStringAnnotations(tag = "CHORD", start = offset, end = offset)
+                                .firstOrNull()
+                                ?.let { annotation ->
+                                    onAcordeClick(annotation.item)
+                                }
+                        }
+                    }
+                }
+        )
+    }
+}
+
+@Composable
 fun LinhaCifraInteractive(
     linha: String,
     fontSizeSp: Float,
@@ -2151,61 +2303,15 @@ fun LinhaCifraInteractive(
     modoPalco: Boolean,
     onAcordeClick: (String) -> Unit
 ) {
-    if (linha.isEmpty()) {
-        Text(text = " ", fontSize = fontSizeSp.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-        return
+    val linhaEstruturada = remember(linha) {
+        val parsed = CifraParser.parseCifra(linha)
+        if (parsed.isNotEmpty()) parsed[0] else LinhaEstruturada(id = 0, letra = "", acordes = emptyList())
     }
-
-    val tokens = remember(linha) {
-        val list = mutableListOf<Pair<String, Boolean>>()
-        var i = 0
-        val n = linha.length
-        while (i < n) {
-            if (linha[i].isWhitespace()) {
-                val start = i
-                while (i < n && linha[i].isWhitespace()) i++
-                list.add(Pair(linha.substring(start, i), false))
-            } else {
-                val start = i
-                while (i < n && !linha[i].isWhitespace()) i++
-                val word = linha.substring(start, i)
-                val isChord = TranspositorUtil.ehAcorde(word.replace(Regex("[()\\[\\].,;:!?|]"), ""))
-                list.add(Pair(word, isChord))
-            }
-        }
-        list
-    }
-
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(vertical = 1.dp)
-    ) {
-        tokens.forEach { (token, isChord) ->
-            if (isChord) {
-                Surface(
-                    onClick = { onAcordeClick(token) },
-                    shape = RoundedCornerShape(4.dp),
-                    color = if (modoPalco) androidx.compose.ui.graphics.Color(0xFF332B00) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                    modifier = Modifier.padding(horizontal = 0.5.dp)
-                ) {
-                    Text(
-                        text = token,
-                        fontSize = fontSizeSp.sp,
-                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        color = if (modoPalco) androidx.compose.ui.graphics.Color(0xFFFFD54F) else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 2.dp, vertical = 0.5.dp)
-                    )
-                }
-            } else {
-                Text(
-                    text = token,
-                    fontSize = fontSizeSp.sp,
-                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                    fontWeight = if (isBold) FontWeight.Bold else FontWeight.Normal,
-                    color = if (modoPalco) androidx.compose.ui.graphics.Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onBackground
-                )
-            }
-        }
-    }
+    LinhaCifraInteractive(
+        linha = linhaEstruturada,
+        fontSizeSp = fontSizeSp,
+        isBold = isBold,
+        modoPalco = modoPalco,
+        onAcordeClick = onAcordeClick
+    )
 }

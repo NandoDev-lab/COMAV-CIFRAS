@@ -28,15 +28,15 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     val nomeUsuario: Flow<String> = context.dataStore.data.map { preferences ->
-        preferences[NOME_USUARIO] ?: ""
+        preferences[NOME_USUARIO] ?: "DESENVOLVEDOR"
     }
 
     val tipoFuncaoEquipe: Flow<TipoFuncaoEquipe> = context.dataStore.data.map { preferences ->
-        val nome = preferences[TIPO_FUNCAO_EQUIPE] ?: TipoFuncaoEquipe.NAO_DEFINIDO.name
+        val nome = preferences[TIPO_FUNCAO_EQUIPE] ?: TipoFuncaoEquipe.ADMIN_LIDER.name
         try {
             TipoFuncaoEquipe.valueOf(nome)
         } catch (_: Exception) {
-            TipoFuncaoEquipe.NAO_DEFINIDO
+            TipoFuncaoEquipe.ADMIN_LIDER
         }
     }
 
